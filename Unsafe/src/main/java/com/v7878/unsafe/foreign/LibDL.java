@@ -93,9 +93,24 @@ public class LibDL {
             s_dlopen = symbols.findFunction(ART_INDEX < A9 ? "__dl__Z8__dlopenPKciPKv" : "__loader_dlopen", linker.getStart());
             s_dlvsym = symbols.findFunction(ART_INDEX < A9 ? "__dl__Z8__dlvsymPvPKcS1_PKv" : "__loader_dlvsym", linker.getStart());
 
-            s_android_create_namespace = symbols.findFunction(ART_INDEX < A9 ?
-                    "__dl__Z26__android_create_namespacePKcS0_S0_yS0_P19android_namespace_tPKv" :
-                    "__loader_android_create_namespace", linker.getStart());
+            if (ART_INDEX < A9) {
+                // The uint64_t type parameter mangles as 'y' (unsigned long long) on 32-bit
+                // linkers but as 'm' (unsigned long) on 64-bit ones, e.g. arm64 Android 8.1.
+                MemorySegment ns;
+                try {
+                    ns = symbols.findFunction(
+                            "__dl__Z26__android_create_namespacePKcS0_S0_yS0_P19android_namespace_tPKv",
+                            linker.getStart());
+                } catch (IllegalArgumentException e) {
+                    ns = symbols.findFunction(
+                            "__dl__Z26__android_create_namespacePKcS0_S0_mS0_P19android_namespace_tPKv",
+                            linker.getStart());
+                }
+                s_android_create_namespace = ns;
+            } else {
+                s_android_create_namespace = symbols.findFunction(
+                        "__loader_android_create_namespace", linker.getStart());
+            }
             s_android_dlopen_ext = symbols.findFunction(ART_INDEX < A9 ?
                     "__dl__Z20__android_dlopen_extPKciPK17android_dlextinfoPKv" :
                     "__loader_android_dlopen_ext", linker.getStart());

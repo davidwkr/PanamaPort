@@ -5,18 +5,16 @@ import static com.v7878.foreign.MemoryLayout.paddedStructLayout;
 import static com.v7878.foreign.ValueLayout.JAVA_INT;
 import static com.v7878.unsafe.AndroidUnsafe.fullFence;
 import static com.v7878.unsafe.AndroidUnsafe.getIntN;
+import static com.v7878.unsafe.AndroidUnsafe.getIntO;
 import static com.v7878.unsafe.AndroidUnsafe.putIntN;
-import static com.v7878.unsafe.ArtVersion.A17p2;
-import static com.v7878.unsafe.ArtVersion.A8p0;
-import static com.v7878.unsafe.ArtVersion.ART_INDEX;
-import static com.v7878.unsafe.Reflection.ART_FIELD_SIZE;
 import static com.v7878.unsafe.Reflection.getArtField;
 import static com.v7878.unsafe.Utils.dcheck;
-import static com.v7878.unsafe.Utils.unsupportedART;
 import static com.v7878.unsafe.foreign.ExtraLayouts.JAVA_OBJECT;
 
 import com.v7878.foreign.GroupLayout;
 import com.v7878.foreign.MemorySegment;
+import com.v7878.r8.annotations.DoNotObfuscate;
+import com.v7878.r8.annotations.DoNotShrink;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -24,23 +22,47 @@ import java.util.Objects;
 import java.util.function.IntUnaryOperator;
 
 public class ArtFieldUtils {
-    private static final GroupLayout art_field_layout = paddedStructLayout(
+    private static final GroupLayout art_field_layout_legacy = paddedStructLayout(
             JAVA_OBJECT.withName("declaring_class_"),
             JAVA_INT.withName("access_flags_"),
             JAVA_INT.withName("field_dex_idx_"),
             JAVA_INT.withName("offset_")
     );
 
+    private static final GroupLayout art_field_layout_18b2 = paddedStructLayout(
+            JAVA_INT.withName("access_flags_"),
+            JAVA_INT.withName("offset_")
+    );
+
+    static boolean IS_18B2 = isLayoutCompact();
+
     @ApiSensitive
     public static final GroupLayout ARTFIELD_LAYOUT;
 
     static {
-        if (ART_INDEX >= A8p0 && ART_INDEX <= A17p2) {
-            ARTFIELD_LAYOUT = art_field_layout;
-        } else {
-            throw unsupportedART(ART_INDEX);
+        ARTFIELD_LAYOUT = IS_18B2 ? art_field_layout_18b2 : art_field_layout_legacy;
+        dcheck(ARTFIELD_LAYOUT.byteSize() == (IS_18B2 ? 8 : 16), AssertionError::new);
+    }
+
+    private static final class ArtFieldTest {
+        @DoNotShrink
+        @DoNotObfuscate
+        int a;
+
+        @DoNotShrink
+        @DoNotObfuscate
+        int b;
+    }
+
+    private static boolean isLayoutCompact() {
+        try {
+            Field f = ArtFieldTest.class.getDeclaredField("b");
+            long af = Reflection.getArtField(f);
+            int realOffset = getIntO(f, 28);
+            return realOffset != 0 && getIntN(af + 4) == realOffset;
+        } catch (Throwable t) {
+            return false;
         }
-        dcheck(ARTFIELD_LAYOUT.byteSize() == ART_FIELD_SIZE, AssertionError::new);
     }
 
     public static MemorySegment getArtFieldSegment(Field f) {

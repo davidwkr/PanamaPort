@@ -99,20 +99,28 @@ public class VM {
         }
     }
 
-    public static final int OBJECT_ALIGNMENT_SHIFT = 3;
-    public static final int OBJECT_ALIGNMENT = 1 << OBJECT_ALIGNMENT_SHIFT;
+    public static final int OBJECT_ALIGNMENT_SHIFT;
+    public static final int OBJECT_ALIGNMENT;
 
     public static final int OBJECT_FIELD_SIZE_SHIFT = 2;
     public static final int OBJECT_FIELD_SIZE = 1 << OBJECT_FIELD_SIZE_SHIFT;
 
-    public static final int STRING_HEADER_SIZE = 16;
+    public static final int STRING_HEADER_SIZE;
 
     static {
         //noinspection ConstantValue
         dcheck(ARRAY_OBJECT_INDEX_SCALE == OBJECT_FIELD_SIZE, AssertionError::new);
         //noinspection ConstantValue
         dcheck(ARRAY_INT_BASE_OFFSET == 12, AssertionError::new);
-        dcheck(objectSizeField(Object.class) == 8, AssertionError::new);
+
+        int objectSize = objectSizeField(Object.class);
+        // 18b2: compact object header -> 4, legacy -> 8
+        dcheck(objectSize == 4 || objectSize == 8, AssertionError::new);
+
+        var isCompact = objectSize == 4;
+        OBJECT_ALIGNMENT_SHIFT = isCompact ? 2 : 3;
+        OBJECT_ALIGNMENT = 1 << OBJECT_ALIGNMENT_SHIFT;
+        STRING_HEADER_SIZE = isCompact ? 12 : 16;
     }
 
     @SuppressWarnings("unchecked")

@@ -12,6 +12,7 @@ import static com.v7878.unsafe.AndroidUnsafe.putIntO;
 import static com.v7878.unsafe.AndroidUnsafe.putLongO;
 import static com.v7878.unsafe.AndroidUnsafe.putObject;
 import static com.v7878.unsafe.AndroidUnsafe.throwException;
+import static com.v7878.unsafe.ArtFieldUtils.IS_18B2;
 import static com.v7878.unsafe.ArtVersion.A10;
 import static com.v7878.unsafe.ArtVersion.A11;
 import static com.v7878.unsafe.ArtVersion.A12;
@@ -74,7 +75,7 @@ public class Reflection {
             var long_index = (art_field - fields_ - ART_FIELD_PADDING) / ART_FIELD_SIZE;
             var index = Math.toIntExact(long_index);
 
-            var access_flags = getIntN(art_field + 4);
+            var access_flags = getIntN(art_field + (IS_18B2 ? 0 : 4));
             int dex_idx;
             if (ART_INDEX >= A17p2) {
                 int first_field_idx = getIntO(declaring_class, 80);
@@ -82,7 +83,7 @@ public class Reflection {
             } else {
                 dex_idx = getIntN(art_field + 8);
             }
-            var offset = getIntN(art_field + 12);
+            var offset = getIntN(art_field + (IS_18B2 ? 4 : 12));
 
             var dexfile = DexFileUtils.getDexFileStruct(declaring_class);
             var fid = NanoDexParser.getFieldId(dexfile, dex_idx);
@@ -149,7 +150,7 @@ public class Reflection {
         };
         ART_METHOD_PADDING = IS64BIT ? 8 : 4;
 
-        ART_FIELD_SIZE = 16;
+        ART_FIELD_SIZE = IS_18B2 ? 8 : 16;
         ART_FIELD_PADDING = 4;
 
         // From this point on, reflection is unconstrained
@@ -215,6 +216,9 @@ public class Reflection {
 
     @DangerLevel(DangerLevel.MAX)
     public static Field toField(long art_field) {
+        if (IS_18B2)
+            throw new RuntimeException("toField(long) is not supported for Android 18 Beta2+, use toField(Class<?>, long) instead.");
+
         // TODO: This is a terrible hack
         var declaring_class = (Class<?>) rawIntToObject(getIntN(art_field));
         return toField(declaring_class, art_field);
